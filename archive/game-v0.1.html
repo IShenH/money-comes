@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>钱来了 · 试玩版 v0.1</title>
+<style>
+  :root{
+    --gold:#E8B84B;
+    --red:#C8342B;
+    --paper:#F3EEE4;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Cascadia Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:#0B0906}
+  body{font-family:var(--sans);color:var(--paper);touch-action:none;user-select:none}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block}
+
+  .hud{position:fixed;inset:0;pointer-events:none;padding:calc(16px + env(safe-area-inset-top)) 18px 18px}
+  .top{display:flex;justify-content:space-between;align-items:flex-start}
+  .score{font-family:var(--mono);font-size:34px;font-weight:700;letter-spacing:-.03em;color:var(--paper);text-shadow:0 2px 18px rgba(0,0,0,.6)}
+  .score span{font-size:16px;color:var(--gold);margin-right:2px}
+  .lab{font-size:9.5px;letter-spacing:.24em;color:rgba(243,238,228,.45);margin-bottom:5px}
+  .time{font-family:var(--mono);font-size:22px;font-weight:700;letter-spacing:-.02em;text-align:right;color:rgba(243,238,228,.9)}
+  .time.low{color:var(--red)}
+
+  .combo{
+    position:fixed;left:50%;top:calc(96px + env(safe-area-inset-top));transform:translateX(-50%);
+    font-family:var(--mono);font-size:13px;letter-spacing:.16em;color:var(--gold);
+    opacity:0;transition:opacity .2s;text-align:center;pointer-events:none
+  }
+  .combo.on{opacity:1}
+  .combo b{display:block;font-size:26px;letter-spacing:.02em;margin-top:2px}
+
+  .hintbar{
+    position:fixed;left:0;right:0;bottom:calc(22px + env(safe-area-inset-bottom));
+    text-align:center;font-size:10.5px;letter-spacing:.16em;color:rgba(243,238,228,.34);pointer-events:none
+  }
+
+  .screen{
+    position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;
+    padding:32px 24px;background:#0B0906;transition:opacity .35s;z-index:5
+  }
+  .screen.hide{opacity:0;pointer-events:none}
+  .title{font-size:44px;font-weight:800;letter-spacing:.06em;line-height:1.15}
+  .title em{font-style:normal;color:var(--red)}
+  .sub{margin-top:14px;font-size:12.5px;line-height:2;color:rgba(243,238,228,.5);letter-spacing:.08em;text-align:center}
+  .btn{
+    margin-top:40px;width:100%;max-width:320px;height:58px;border:0;border-radius:3px;
+    background:var(--red);color:#fff;font-family:var(--sans);font-size:17px;font-weight:700;letter-spacing:.12em;
+    box-shadow:0 14px 30px -12px rgba(200,52,43,.8);cursor:pointer
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn.ghost{background:none;border:1px solid rgba(243,238,228,.22);color:rgba(243,238,228,.7);box-shadow:none;margin-top:12px}
+
+  .card{
+    width:100%;max-width:320px;background:var(--paper);color:#151515;border-radius:3px;
+    padding:22px 20px 18px;transform:rotate(-.5deg);box-shadow:0 24px 50px -20px #000;
+  }
+  .card .h{font-family:var(--mono);font-size:9.5px;letter-spacing:.3em;color:#6B665B;padding-bottom:12px;border-bottom:1px dashed rgba(20,20,20,.22)}
+  .big{font-family:var(--mono);font-size:42px;font-weight:800;letter-spacing:-.04em;margin:16px 0 4px}
+  .big span{font-size:20px;color:var(--red);margin-right:2px}
+  .row{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11.5px;color:#4A463D;padding:8px 0}
+  .row b{font-weight:700;color:#151515}
+  .verdict{margin-top:14px;padding-top:12px;border-top:1px dashed rgba(20,20,20,.22);font-size:13px;font-weight:700;line-height:1.7}
+  .verdict em{font-style:normal;color:var(--red)}
+  .cmp{margin-top:10px;font-size:10px;color:#6B665B;line-height:1.8}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="hud">
+  <div class="top">
+    <div><div class="lab">已到手</div><div class="score" id="score"><span>¥</span>0</div></div>
+    <div><div class="lab">剩余</div><div class="time" id="time">20.0</div></div>
+  </div>
+</div>
+<div class="combo" id="combo">连击<b>0</b></div>
+<div class="hintbar" id="hint">点钱 · 别碰假币</div>
+
+<div class="screen" id="startScreen">
+  <div class="title">钱<em>来</em>了</div>
+  <div class="sub">20 秒。<br>落下来的都是你的，除了假的。</div>
+  <button class="btn" id="startBtn">开始捡钱</button>
+</div>
+
+<div class="screen hide" id="endScreen">
+  <div class="card">
+    <div class="h">20 秒 结 算</div>
+    <div class="big"><span>¥</span><i id="endTotal" style="font-style:normal">0</i></div>
+    <div class="row"><span>最大连击</span><b id="endCombo">0</b></div>
+    <div class="row"><span>捡到假币</span><b id="endFake">0 张</b></div>
+    <div class="row"><span>折合上班时长</span><b id="endWage">0 小时</b></div>
+    <div class="verdict" id="endVerdict">你 20 秒赚的钱，<em>够买一杯吗？</em></div>
+    <div class="cmp">截图这张卡 · 就是你今天的收入证明</div>
+  </div>
+  <button class="btn ghost" id="againBtn">再来一次</button>
+</div>
+
+<script>
+(function(){
+  const cvs = document.getElementById('c');
+  const ctx = cvs.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const timeEl  = document.getElementById('time');
+  const comboEl = document.getElementById('combo');
+  const hintEl  = document.getElementById('hint');
+  const startScreen = document.getElementById('startScreen');
+  const endScreen   = document.getElementById('endScreen');
+
+  let W=0, H=0, DPR=1;
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio||1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cvs.width = W*DPR; cvs.height = H*DPR;
+    cvs.style.width = W+'px'; cvs.style.height = H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  window.addEventListener('resize', ()=>{
+    resize();
+    if(!running && bills.length){ try{ draw(); }catch(e){} }
+  }); resize();
+
+  /* ---------- 声音 ---------- */
+  let ac=null;
+  function ensureAudio(){
+    if(!ac){ try{ ac = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+    if(ac && ac.state==='suspended') ac.resume();
+  }
+  function blip(freq, dur, type, vol){
+    if(!ac) return;
+    const o=ac.createOscillator(), g=ac.createGain();
+    o.type=type||'square'; o.frequency.setValueAtTime(freq, ac.currentTime);
+    g.gain.setValueAtTime(0.0001, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(vol||0.12, ac.currentTime+0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime+dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(); o.stop(ac.currentTime+dur+0.02);
+  }
+  function cashSound(combo){
+    const base = 720 + Math.min(combo,20)*22;
+    blip(base, .07, 'square', .09);
+    setTimeout(()=>blip(base*1.5, .05, 'triangle', .05), 26);
+  }
+  function fakeSound(){
+    blip(110, .22, 'sawtooth', .13);
+    setTimeout(()=>blip(82, .18, 'sawtooth', .1), 90);
+  }
+
+  /* ---------- 游戏状态 ---------- */
+  const DENOMS = [1,5,10,20,50,100];
+  const WEIGHT = [.26,.22,.2,.14,.11,.07];
+  const TOTAL_TIME = 20;
+
+  let bills = [], floaters = [];
+  let score=0, combo=0, maxCombo=0, fakeHit=0, timeLeft=TOTAL_TIME;
+  let running=false, last=0, spawnAcc=0, endAt=0;
+
+  function pickDenom(){
+    let r=Math.random(), a=0;
+    for(let i=0;i<DENOMS.length;i++){ a+=WEIGHT[i]; if(r<a) return DENOMS[i]; }
+    return 10;
+  }
+
+  function spawn(){
+    const fake = Math.random() < 0.13;
+    const size = fake ? 52 : 58;
+    bills.push({
+      x: 46 + Math.random()*(W-92),
+      y: -40,
+      vy: 135 + Math.random()*110 + (TOTAL_TIME-timeLeft)*5,
+      sway: 18 + Math.random()*26,
+      phase: Math.random()*Math.PI*2,
+      spin: (Math.random()-.5)*0.9,
+      rot: (Math.random()-.5)*0.5,
+      denom: pickDenom(),
+      fake,
+      w: size, h: size*0.52,
+      dead:false
+    });
+  }
+
+  function addFloater(x,y,text,color){
+    floaters.push({x,y,text,color,life:0.85,t:0});
+  }
+
+  function collectAt(px, py){
+    let best=null, bestD=1e9;
+    for(const b of bills){
+      if(b.dead) continue;
+      const d = Math.hypot(b.x-px, b.y-py);
+      if(d < 42 && d < bestD){ best=b; bestD=d; }
+    }
+    if(!best) return;
+
+    best.dead = true;
+    if(best.fake){
+      fakeHit++;
+      combo = 0;
+      score = Math.max(0, score - 200);
+      addFloater(best.x, best.y, '−¥200 假币', '#E05248');
+      fakeSound();
+      document.body.animate(
+        [{filter:'brightness(1)'},{filter:'brightness(1.9)'},{filter:'brightness(1)'}],
+        {duration:180, easing:'ease-out'}
+      );
+    } else {
+      combo++;
+      maxCombo = Math.max(maxCombo, combo);
+      const mult = Math.min(3, 1 + Math.floor(combo/5)*0.2);
+      const gain = Math.round(best.denom * mult);
+      score += gain;
+      addFloater(best.x, best.y, '+¥'+gain, '#E8B84B');
+      cashSound(combo);
+    }
+    updateHud();
+  }
+
+  function updateHud(){
+    scoreEl.innerHTML = '<span>¥</span>' + score.toLocaleString('en-US');
+    timeEl.textContent = Math.max(0,timeLeft).toFixed(1);
+    timeEl.className = 'time' + (timeLeft<=5 ? ' low' : '');
+    if(combo>=3){
+      comboEl.classList.add('on');
+      comboEl.innerHTML = '连击<b>'+combo+'</b>';
+    } else {
+      comboEl.classList.remove('on');
+    }
+  }
+
+  /* ---------- 渲染 ---------- */
+  function drawBill(b){
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.rot);
+    const w=b.w, h=b.h, r=3;
+
+    if(b.fake){
+      ctx.fillStyle = '#8C8880';
+      ctx.strokeStyle = 'rgba(0,0,0,.35)';
+    } else {
+      ctx.shadowColor = 'rgba(200,52,43,.55)';
+      ctx.shadowBlur = 14;
+      const g = ctx.createLinearGradient(-w/2,-h/2,w/2,h/2);
+      g.addColorStop(0,'#D9483C'); g.addColorStop(.55,'#C8342B'); g.addColorStop(1,'#A72820');
+      ctx.fillStyle = g;
+      ctx.strokeStyle = 'rgba(255,255,255,.28)';
+    }
+    ctx.beginPath();
+    ctx.moveTo(-w/2+r,-h/2);
+    ctx.arcTo(w/2,-h/2,w/2,h/2,r);
+    ctx.arcTo(w/2,h/2,-w/2,h/2,r);
+    ctx.arcTo(-w/2,h/2,-w/2,-h/2,r);
+    ctx.arcTo(-w/2,-h/2,w/2,-h/2,r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    if(b.fake){
+      ctx.fillStyle = 'rgba(200,52,43,.9)';
+      ctx.font = '700 13px ' + 'ui-monospace, monospace';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('假', 0, 1);
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,.92)';
+      ctx.font = '700 16px ui-monospace, monospace';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('¥'+b.denom, 0, 1);
+      ctx.beginPath();
+      ctx.arc(0,0,10,0,Math.PI*2);
+      ctx.strokeStyle='rgba(255,255,255,.25)';
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function step(dt){
+    timeLeft -= dt;
+    spawnAcc += dt;
+    const interval = 0.2 - Math.min(0.08, (TOTAL_TIME-timeLeft)*0.004);
+    if(spawnAcc >= interval){ spawnAcc = 0; spawn(); }
+    for(const b of bills){
+      if(b.dead) continue;
+      b.y += b.vy*dt;
+      b.phase += dt*2.1;
+      b.rot += b.spin*dt;
+      b.x += Math.sin(b.phase)*b.sway*dt*2.1*0.5;
+      if(b.y > H+70){
+        b.dead = true;
+        if(!b.fake && combo>0){ combo=0; updateHud(); }
+      }
+    }
+    bills = bills.filter(b=>!b.dead);
+    for(const f of floaters){ f.t += dt; }
+    floaters = floaters.filter(f=>f.t < f.life);
+  }
+
+  function draw(){
+    const bg = ctx.createRadialGradient(W/2,H*0.15,10,W/2,H*0.15,H*0.95);
+    bg.addColorStop(0,'#1A140C'); bg.addColorStop(1,'#0B0906');
+    ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+
+    for(const b of bills){ if(!b.dead) drawBill(b); }
+
+    for(const f of floaters){
+      const p = f.t/f.life;
+      ctx.globalAlpha = Math.max(0,1-p);
+      ctx.fillStyle = f.color;
+      ctx.font = '700 17px ui-monospace, monospace';
+      ctx.textAlign='center';
+      ctx.fillText(f.text, f.x, f.y - p*44);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function loop(ts){
+    if(!running) return;
+    if(!last) last = ts;
+    const dt = Math.min(0.05, (ts-last)/1000);
+    last = ts;
+    if(timeLeft <= 0){ timeLeft = 0; updateHud(); end(); return; }
+    step(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  function reset(){
+    bills=[]; floaters=[]; score=0; combo=0; maxCombo=0; fakeHit=0;
+    timeLeft=TOTAL_TIME; spawnAcc=0; last=0;
+    updateHud();
+  }
+
+  function start(){
+    ensureAudio();
+    reset();
+    startScreen.classList.add('hide');
+    endScreen.classList.add('hide');
+    hintEl.style.opacity = 1;
+    running = true;
+    requestAnimationFrame(loop);
+  }
+
+  function end(){
+    running = false;
+    bills=[]; floaters=[];
+    const hours = Math.max(0, Math.round(score/50)); // 按 ¥50/小时 折算
+    document.getElementById('endTotal').textContent = score.toLocaleString('en-US');
+    document.getElementById('endCombo').textContent = maxCombo;
+    document.getElementById('endFake').textContent = fakeHit + ' 张';
+    document.getElementById('endWage').textContent = hours + ' 小时';
+    const v = document.getElementById('endVerdict');
+    if(score < 800) v.innerHTML = '你 20 秒赚的钱，<em>还不够买瓶水。</em>';
+    else if(score < 2500) v.innerHTML = '你 20 秒赚的钱，<em>够买一杯奶茶。</em>';
+    else if(score < 5000) v.innerHTML = '你 20 秒赚的钱，<em>够吃顿好的。</em>';
+    else v.innerHTML = '你 20 秒赚的钱，<em>抵得上一天班。</em>';
+    endScreen.classList.remove('hide');
+    ctx.clearRect(0,0,W,H);
+    const bg = ctx.createRadialGradient(W/2,H*0.15,10,W/2,H*0.15,H*0.95);
+    bg.addColorStop(0,'#1A140C'); bg.addColorStop(1,'#0B0906');
+    ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+    blip(520,.5,'triangle',.09);
+  }
+
+  /* ---------- 输入 ---------- */
+  cvs.addEventListener('pointerdown', e=>{
+    if(!running) return;
+    ensureAudio();
+    const rect = cvs.getBoundingClientRect();
+    collectAt(e.clientX-rect.left, e.clientY-rect.top);
+  }, {passive:true});
+
+  document.addEventListener('touchmove', e=>{ if(running) e.preventDefault(); }, {passive:false});
+
+  document.getElementById('startBtn').addEventListener('click', start);
+  document.getElementById('againBtn').addEventListener('click', start);
+
+  /* 调试：?auto=1 直接开局 */
+  const Q = new URLSearchParams(location.search);
+  if(Q.get('auto')){ setTimeout(start, 60); }
+  if(Q.get('end')){ score = 3120; maxCombo = 14; fakeHit = 2; end(); }
+  if(Q.get('demo')){
+    reset(); timeLeft = 13.4;
+    startScreen.style.transition='none';
+    startScreen.classList.add('hide');
+    for(let i=0;i<15;i++){
+      spawn();
+      const b = bills[bills.length-1];
+      b.y = 90 + Math.random()*(H-220);
+      b.x = 40 + Math.random()*(W-80);
+      b.phase = Math.random()*6.28;
+      b.rot = (Math.random()-.5)*0.9;
+    }
+    for(let i=0;i<3;i++){
+      const b = bills[i*3];
+      if(b){ b.fake = true; b.w = 52; b.h = 27; }
+    }
+    combo = 7; maxCombo = 7; score = 1260;
+    updateHud(); draw();
+  }
+})();
+</script>
+</body>
+</html>

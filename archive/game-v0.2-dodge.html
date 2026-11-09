@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>钱来了 · 别被砸到 v0.2</title>
+<style>
+  :root{
+    --gold:#E8B84B;
+    --red:#C8342B;
+    --paper:#F3EEE4;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Cascadia Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:#0B0906}
+  body{font-family:var(--sans);color:var(--paper);touch-action:none;user-select:none}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block}
+
+  .hud{position:fixed;inset:0;pointer-events:none;padding:calc(16px + env(safe-area-inset-top)) 18px 18px}
+  .top{display:flex;justify-content:space-between;align-items:flex-start}
+  .lab{font-size:9.5px;letter-spacing:.22em;color:rgba(243,238,228,.42);margin-bottom:6px}
+  .lives{display:flex;gap:6px;align-items:center}
+  .life{width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 10px rgba(200,52,43,.7);transition:opacity .2s,transform .2s}
+  .life.off{opacity:.18;box-shadow:none;transform:scale(.7)}
+  .time{font-family:var(--mono);font-size:22px;font-weight:700;letter-spacing:-.02em;text-align:right;color:rgba(243,238,228,.9)}
+  .time.low{color:var(--red)}
+  .dodged{font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:rgba(243,238,228,.5);text-align:right;margin-top:6px}
+
+  .subtitle{
+    position:fixed;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));
+    text-align:center;pointer-events:none;padding:0 20px;
+    font-size:15px;font-weight:700;letter-spacing:.04em;line-height:1.5;
+    opacity:0;transform:translateY(6px);transition:opacity .18s,transform .18s;
+    text-shadow:0 2px 14px rgba(0,0,0,.9);
+  }
+  .subtitle.on{opacity:1;transform:none}
+  .subtitle small{display:block;font-family:var(--mono);font-size:9px;font-weight:400;letter-spacing:.28em;color:rgba(243,238,228,.4);margin-top:6px}
+
+  .hintbar{
+    position:fixed;left:0;right:0;bottom:calc(22px + env(safe-area-inset-bottom));
+    text-align:center;font-size:10.5px;letter-spacing:.16em;color:rgba(243,238,228,.3);pointer-events:none;
+    transition:opacity .3s;
+  }
+
+  .sound{
+    position:fixed;right:14px;top:calc(148px + env(safe-area-inset-top));z-index:6;
+    width:34px;height:34px;border-radius:50%;border:1px solid rgba(243,238,228,.18);
+    background:rgba(0,0,0,.3);color:rgba(243,238,228,.6);font-size:14px;line-height:1;
+    display:grid;place-items:center;cursor:pointer
+  }
+
+  .screen{
+    position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;
+    padding:32px 24px;background:#0B0906;transition:opacity .35s;z-index:5
+  }
+  .screen.hide{opacity:0;pointer-events:none}
+  .title{font-size:46px;font-weight:800;letter-spacing:.06em;line-height:1.1;text-align:center}
+  .title em{font-style:normal;color:var(--red)}
+  .sub{margin-top:16px;font-size:13px;line-height:2.05;color:rgba(243,238,228,.55);letter-spacing:.06em;text-align:center}
+  .sub b{color:var(--gold);font-weight:600}
+  .btn{
+    margin-top:36px;width:100%;max-width:320px;height:58px;border:0;border-radius:3px;
+    background:var(--red);color:#fff;font-family:var(--sans);font-size:17px;font-weight:700;letter-spacing:.12em;
+    box-shadow:0 14px 30px -12px rgba(200,52,43,.8);cursor:pointer
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn.ghost{background:none;border:1px solid rgba(243,238,228,.22);color:rgba(243,238,228,.7);box-shadow:none;margin-top:12px}
+
+  .card{
+    width:100%;max-width:322px;background:var(--paper);color:#151515;border-radius:3px;
+    padding:22px 20px 18px;transform:rotate(-.5deg);box-shadow:0 24px 50px -20px #000;
+  }
+  .card .h{font-family:var(--mono);font-size:9.5px;letter-spacing:.3em;color:#6B665B;padding-bottom:12px;border-bottom:1px dashed rgba(20,20,20,.22)}
+  .big{font-family:var(--mono);font-size:38px;font-weight:800;letter-spacing:-.04em;margin:16px 0 4px}
+  .big i{font-style:normal}
+  .row{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11.5px;color:#4A463D;padding:7px 0}
+  .row b{font-weight:700;color:#151515}
+  .verdict{margin-top:13px;padding-top:12px;border-top:1px dashed rgba(20,20,20,.22);font-size:13px;font-weight:700;line-height:1.7}
+  .verdict em{font-style:normal;color:var(--red)}
+  .cmp{margin-top:10px;font-size:10px;color:#6B665B;line-height:1.8}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="hud">
+  <div class="top">
+    <div>
+      <div class="lab">还活着</div>
+      <div class="lives" id="lives"><i class="life"></i><i class="life"></i><i class="life"></i></div>
+    </div>
+    <div>
+      <div class="lab">撑住</div>
+      <div class="time" id="time">30.0</div>
+      <div class="dodged" id="dodged">躲过 0 张</div>
+    </div>
+  </div>
+</div>
+
+<div class="subtitle" id="sub"><span id="subText"></span></div>
+<div class="hintbar" id="hint">拖动小人 · 别让钱砸到</div>
+<button class="sound" id="soundBtn" title="开关声音">🔊</button>
+
+<div class="screen" id="startScreen">
+  <div class="title">钱<em>来</em>了</div>
+  <div class="sub">
+    钱从天上掉。<br>
+    你只有一件事：<b>别被砸到。</b><br>
+    躲开的钱会堆在地上，越堆越高。
+  </div>
+  <button class="btn" id="startBtn">开始躲钱</button>
+</div>
+
+<div class="screen hide" id="endScreen">
+  <div class="card">
+    <div class="h">一 局 结 算</div>
+    <div class="big"><i id="endTime">0.0</i> 秒</div>
+    <div class="row"><span>躲过</span><b id="endDodge">0 张</b></div>
+    <div class="row"><span>被砸</span><b id="endHit">0 次</b></div>
+    <div class="row"><span>钱堆到</span><b id="endPile">0.0 米</b></div>
+    <div class="verdict" id="endVerdict">你躲开了所有的钱，<em>钱还是把你埋了。</em></div>
+    <div class="cmp">截图 · 这是你与钱的距离</div>
+  </div>
+  <button class="btn ghost" id="againBtn">再来一次</button>
+</div>
+
+<script>
+(function(){
+  const cvs = document.getElementById('c');
+  const ctx = cvs.getContext('2d');
+  const timeEl = document.getElementById('time');
+  const dodgeEl = document.getElementById('dodged');
+  const livesEl = document.getElementById('lives');
+  const subEl = document.getElementById('sub');
+  const subText = document.getElementById('subText');
+  const hintEl = document.getElementById('hint');
+  const startScreen = document.getElementById('startScreen');
+  const endScreen = document.getElementById('endScreen');
+  const soundBtn = document.getElementById('soundBtn');
+
+  let W=0,H=0,DPR=1, GROUND=0;
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio||1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cvs.width = W*DPR; cvs.height = H*DPR;
+    cvs.style.width = W+'px'; cvs.style.height = H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    GROUND = H - Math.max(96, H*0.14);
+  }
+
+  /* ---------- 声音 ---------- */
+  let ac=null, muted=false;
+  function ensureAudio(){
+    if(!ac){ try{ ac = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+    if(ac && ac.state==='suspended') ac.resume();
+  }
+  function tone(freq, dur, type, vol, slideTo){
+    if(!ac || muted) return;
+    const o=ac.createOscillator(), g=ac.createGain();
+    o.type=type||'sine';
+    o.frequency.setValueAtTime(freq, ac.currentTime);
+    if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, ac.currentTime+dur);
+    g.gain.setValueAtTime(0.0001, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(vol||0.12, ac.currentTime+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime+dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(); o.stop(ac.currentTime+dur+0.02);
+  }
+  function noise(dur, vol){
+    if(!ac || muted) return;
+    const n = ac.sampleRate*dur, buf = ac.createBuffer(1,n,ac.sampleRate), d = buf.getChannelData(0);
+    for(let i=0;i<n;i++) d[i] = (Math.random()*2-1) * Math.pow(1-i/n, 3);
+    const s = ac.createBufferSource(), g = ac.createGain();
+    s.buffer = buf; g.gain.value = vol||0.15;
+    s.connect(g); g.connect(ac.destination); s.start();
+  }
+
+  /* 台词：用系统语音朗读，音色自己找，不冒充任何人 */
+  let voice=null, voiceReady=false;
+  function pickVoice(){
+    if(!('speechSynthesis' in window)) return;
+    const vs = speechSynthesis.getVoices() || [];
+    voice = vs.find(v=>/zh[-_]CN/i.test(v.lang) && /Xiaoxiao|Yaoyao|Huihui|Tingting|female/i.test(v.name))
+         || vs.find(v=>/zh/i.test(v.lang)) || null;
+    voiceReady = true;
+  }
+  if('speechSynthesis' in window){
+    pickVoice();
+    speechSynthesis.onvoiceschanged = pickVoice;
+  }
+  function say(text, pitch, rate){
+    if(muted) return;
+    if(!('speechSynthesis' in window)) return;
+    try{
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'zh-CN';
+      if(voice) u.voice = voice;
+      u.pitch = pitch || 1.15;
+      u.rate = rate || 1.15;
+      u.volume = 1;
+      speechSynthesis.speak(u);
+    }catch(e){}
+  }
+  function showSub(text, ms){
+    subText.textContent = text;
+    subEl.classList.add('on');
+    clearTimeout(showSub._t);
+    showSub._t = setTimeout(()=>subEl.classList.remove('on'), ms||1600);
+  }
+
+  /* ---------- 游戏状态 ---------- */
+  const TOTAL = 30;
+  let bills=[], piles=[], sparks=[];
+  let guy={x:0, y:0, w:24, h:40, vx:0, squash:0, hurt:0};
+  let targetX=0, dragging=false;
+  let hp=3, timeLeft=TOTAL, dodged=0, hits=0, survived=0;
+  let running=false, last=0, spawnAcc=0, dodgeSinceLine=0;
+
+  const DENOMS=[1,5,10,20,50,100];
+  const WEIGHT=[.2,.2,.2,.17,.15,.08];
+
+  function pick(){
+    let r=Math.random(), a=0;
+    for(let i=0;i<DENOMS.length;i++){ a+=WEIGHT[i]; if(r<a) return DENOMS[i]; }
+    return 10;
+  }
+
+  function reset(){
+    bills=[]; piles=[]; sparks=[];
+    hp=3; timeLeft=TOTAL; dodged=0; hits=0; survived=0;
+    spawnAcc=0; last=0; dodgeSinceLine=0;
+    guy.x = W/2; targetX = W/2; guy.squash=0; guy.hurt=0;
+    guy.y = GROUND - guy.h;
+    updateHud();
+  }
+
+  function spawn(){
+    const denom = pick();
+    const big = denom >= 50;
+    const w = big ? 62 : 50, h = w*0.5;
+    bills.push({
+      x: 30 + Math.random()*(W-60),
+      y: -60,
+      vy: 210 + Math.random()*110 + (TOTAL-timeLeft)*9 + (big?60:0),
+      rot: (Math.random()-.5)*0.8,
+      spin: (Math.random()-.5)*2.2,
+      w, h, denom,
+      dead:false
+    });
+  }
+
+  function hitTest(b){
+    const gx = guy.x, gy = guy.y + (guy.squash*10);
+    const gw = guy.w*0.9, gh = guy.h*(1-guy.squash*0.5);
+    return Math.abs(b.x - gx) < (gw/2 + b.w*0.34) &&
+           (b.y + b.h*0.34) > gy && (b.y - b.h*0.34) < gy + gh;
+  }
+
+  function onHit(b){
+    hp--; hits++;
+    guy.squash = 1; guy.hurt = 0.5;
+    shakes = 12;
+    tone(90,.28,'sawtooth',.16,48);
+    noise(.12,.12);
+    say('哇哦，钱来了！', 1.35, 1.1);
+    showSub('“哇哦，钱来了！”', 1600);
+    dropToGround(b);
+    // 被砸会往旁边弹一下
+    targetX = Math.max(30, Math.min(W-30, guy.x + (b.x > guy.x ? -46 : 46)));
+    updateHud();
+    if(hp<=0) end(false);
+  }
+
+  function dropToGround(b){
+    b.dead = true;
+    addPile(b.x, Math.max(6, b.h*0.34));
+    sparks.push({x:b.x, y:GROUND, t:0, r:b.w*0.5});
+  }
+
+  function onDodge(b){
+    dodged++;
+    dodgeSinceLine++;
+    if(dodgeSinceLine >= 4){
+      dodgeSinceLine = 0;
+      say('我不喜欢钱，我对钱没有兴趣。', 1.0, 1.05);
+      showSub('“我不喜欢钱，我对钱没有兴趣。”', 2000);
+    }
+    dropToGround(b);
+    updateHud();
+  }
+
+  function addPile(x, h){
+    let p = piles.find(p=>Math.abs(p.x - x) < 26);
+    if(p){ p.h = Math.min(120, p.h + h); }
+    else piles.push({x, h, seed:Math.random()*100});
+  }
+
+  function updateHud(){
+    timeEl.textContent = Math.max(0,timeLeft).toFixed(1);
+    timeEl.className = 'time' + (timeLeft<=6 ? ' low' : '');
+    dodgeEl.textContent = '躲过 '+dodged+' 张';
+    [...livesEl.children].forEach((el,i)=> el.className = 'life' + (i<hp?'':' off'));
+  }
+
+  /* ---------- 绘制 ---------- */
+  let shakes=0;
+
+  function drawGuy(){
+    const g=guy;
+    const sq = g.squash;
+    const bodyH = g.h*(1-sq*0.55);
+    const cx = g.x;
+    const baseY = GROUND;
+    const headR = 10;
+
+    ctx.save();
+    // 脚下微光
+    const glow = ctx.createRadialGradient(cx, baseY-6, 2, cx, baseY-6, 34);
+    glow.addColorStop(0,'rgba(243,238,228,.22)');
+    glow.addColorStop(1,'rgba(243,238,228,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.ellipse(cx, baseY-6, 34, 16, 0, 0, Math.PI*2); ctx.fill();
+
+    // 影子
+    ctx.fillStyle='rgba(0,0,0,.55)';
+    ctx.beginPath(); ctx.ellipse(cx, baseY+2, 16, 4.5, 0, 0, Math.PI*2); ctx.fill();
+
+    // 腿
+    ctx.strokeStyle = g.hurt>0 ? '#F3EEE4' : '#D8D2C4';
+    ctx.lineWidth = 3.2; ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.moveTo(cx-4, baseY-2); ctx.lineTo(cx-4, baseY-12*Math.max(.2,1-sq));
+    ctx.moveTo(cx+4, baseY-2); ctx.lineTo(cx+4, baseY-12*Math.max(.2,1-sq));
+    ctx.stroke();
+
+    // 手臂
+    ctx.strokeStyle = '#D8D2C4';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx-6, baseY-bodyH+16); ctx.lineTo(cx-13, baseY-bodyH+30);
+    ctx.moveTo(cx+6, baseY-bodyH+16); ctx.lineTo(cx+13, baseY-bodyH+30);
+    ctx.stroke();
+
+    // 身体
+    const topY = baseY - bodyH;
+    ctx.fillStyle = '#F3EEE4';
+    const bw = g.w*0.8*(1+sq*0.5);
+    ctx.beginPath();
+    if(ctx.roundRect) ctx.roundRect(cx-bw/2, topY+headR*1.6, bw, bodyH-headR*1.6, 3);
+    else ctx.rect(cx-bw/2, topY+headR*1.6, bw, bodyH-headR*1.6);
+    ctx.fill();
+
+    // 领带
+    ctx.fillStyle = 'var(--red)';
+    ctx.fillStyle = '#C8342B';
+    ctx.beginPath();
+    ctx.moveTo(cx, topY+headR*1.8);
+    ctx.lineTo(cx-2.6, topY+headR*2.6);
+    ctx.lineTo(cx, topY+headR*3.6);
+    ctx.lineTo(cx+2.6, topY+headR*2.6);
+    ctx.closePath(); ctx.fill();
+
+    // 头
+    ctx.fillStyle = '#F3EEE4';
+    ctx.beginPath(); ctx.arc(cx, topY+headR, headR, 0, Math.PI*2); ctx.fill();
+
+    // 眼睛（被砸时变成 >_<）
+    ctx.strokeStyle='#151515'; ctx.lineWidth=1.6;
+    if(g.hurt>0){
+      ctx.beginPath();
+      ctx.moveTo(cx-5, topY+headR-2); ctx.lineTo(cx-2, topY+headR); ctx.lineTo(cx-5, topY+headR+2);
+      ctx.moveTo(cx+5, topY+headR-2); ctx.lineTo(cx+2, topY+headR); ctx.lineTo(cx+5, topY+headR+2);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle='#151515';
+      ctx.beginPath(); ctx.arc(cx-3.2, topY+headR-1, 1.5, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx+3.2, topY+headR-1, 1.5, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawBill(b){
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.rot);
+    const w=b.w, h=b.h;
+    const g = ctx.createLinearGradient(-w/2,-h/2,w/2,h/2);
+    g.addColorStop(0,'#DA4B3E'); g.addColorStop(.55,'#C8342B'); g.addColorStop(1,'#9E241C');
+    ctx.fillStyle=g;
+    ctx.shadowColor='rgba(200,52,43,.5)'; ctx.shadowBlur=16;
+    const r=3;
+    ctx.beginPath();
+    ctx.moveTo(-w/2+r,-h/2);
+    ctx.arcTo(w/2,-h/2,w/2,h/2,r);
+    ctx.arcTo(w/2,h/2,-w/2,h/2,r);
+    ctx.arcTo(-w/2,h/2,-w/2,-h/2,r);
+    ctx.arcTo(-w/2,-h/2,w/2,-h/2,r);
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur=0;
+    ctx.strokeStyle='rgba(255,255,255,.22)'; ctx.lineWidth=1; ctx.stroke();
+
+    ctx.fillStyle='rgba(255,255,255,.94)';
+    ctx.font='700 15px ui-monospace, monospace';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('¥'+b.denom, 0, 1);
+    ctx.beginPath(); ctx.arc(0,0,11,0,Math.PI*2);
+    ctx.strokeStyle='rgba(255,255,255,.2)'; ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPiles(){
+    for(const p of piles){
+      const billH = 5.2, billW = 40;
+      const n = Math.max(1, Math.round(p.h/billH));
+      for(let i=0;i<n;i++){
+        const y = GROUND - i*billH - billH/2;
+        const sway = Math.sin(p.seed + i*1.7)*2.2;
+        const w = billW * (0.9 + Math.sin(p.seed+i)*0.12);
+        ctx.save();
+        ctx.translate(p.x + sway, y);
+        const grd = ctx.createLinearGradient(-w/2,0,w/2,0);
+        grd.addColorStop(0,'#B22C23'); grd.addColorStop(.5,'#C8342B'); grd.addColorStop(1,'#8E1D17');
+        ctx.fillStyle = grd;
+        ctx.fillRect(-w/2, -billH/2, w, billH-0.6);
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawSparks(){
+    for(const s of sparks){
+      const p = s.t/0.5;
+      ctx.strokeStyle = 'rgba(232,184,75,'+Math.max(0,(1-p)*.8)+')';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y, s.r*(0.6+p*1.6), s.r*0.25*(0.6+p*1.6), 0, 0, Math.PI*2);
+      ctx.stroke();
+    }
+  }
+
+  /* ---------- 主循环 ---------- */
+  function step(dt){
+    timeLeft -= dt;
+    survived += dt;
+
+    guy.y = GROUND - guy.h;
+
+    // 移动
+    const speed = 720;
+    const dx = targetX - guy.x;
+    guy.x += Math.max(-speed*dt, Math.min(speed*dt, dx));
+    guy.x = Math.max(20, Math.min(W-20, guy.x));
+
+    // 被钱堆挡住
+    for(const p of piles){
+      if(p.h < 24) continue;
+      const half = 20;
+      if(Math.abs(guy.x - p.x) < half + 10){
+        if(guy.x > p.x) guy.x = p.x + half + 10;
+        else guy.x = p.x - half - 10;
+        targetX = guy.x;
+      }
+    }
+
+    guy.squash = Math.max(0, guy.squash - dt*4.5);
+    guy.hurt = Math.max(0, guy.hurt - dt*1.6);
+
+    // 生成
+    spawnAcc += dt;
+    const interval = Math.max(0.16, 0.5 - (TOTAL-timeLeft)*0.011);
+    if(spawnAcc >= interval){ spawnAcc = 0; spawn(); }
+
+    // 钞票
+    for(const b of bills){
+      if(b.dead) continue;
+      b.y += b.vy*dt;
+      b.rot += b.spin*dt;
+      if(hitTest(b)){ onHit(b); continue; }
+      if(b.y - b.h*0.4 > GROUND){ onDodge(b); }
+    }
+    bills = bills.filter(b=>!b.dead);
+
+    for(const s of sparks) s.t += dt;
+    sparks = sparks.filter(s=>s.t<0.5);
+
+    if(shakes>0) shakes = Math.max(0, shakes - dt*60);
+    updateHud();
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    const bg = ctx.createRadialGradient(W/2,H*0.1,20,W/2,H*0.1,H*0.95);
+    bg.addColorStop(0,'#1C150C'); bg.addColorStop(1,'#0A0806');
+    ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+
+    // 地面
+    ctx.fillStyle='rgba(243,238,228,.06)';
+    ctx.fillRect(0, GROUND, W, H-GROUND);
+
+    drawPiles();
+    for(const b of bills) drawBill(b);
+    drawSparks();
+    drawGuy();
+
+    // 危险线
+    ctx.strokeStyle='rgba(200,52,43,.18)';
+    ctx.setLineDash([4,8]);
+    ctx.beginPath(); ctx.moveTo(0,GROUND); ctx.lineTo(W,GROUND); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function loop(ts){
+    if(!running) return;
+    if(!last) last = ts;
+    const dt = Math.min(0.05, (ts-last)/1000);
+    last = ts;
+    if(timeLeft <= 0){ timeLeft = 0; updateHud(); end(true); return; }
+    step(dt);
+    const sx = shakes>0 ? (Math.random()-.5)*shakes : 0;
+    const sy = shakes>0 ? (Math.random()-.5)*shakes : 0;
+    ctx.save(); ctx.translate(sx,sy); draw(); ctx.restore();
+    requestAnimationFrame(loop);
+  }
+
+  function start(){
+    ensureAudio();
+    resize(); reset();
+    startScreen.classList.add('hide');
+    endScreen.classList.add('hide');
+    hintEl.style.opacity = 1;
+    running = true;
+    last = 0;
+    requestAnimationFrame(loop);
+    tone(600,.12,'triangle',.06);
+  }
+
+  function end(win){
+    running = false;
+    try{ speechSynthesis.cancel(); }catch(e){}
+    const t = survived;
+    document.getElementById('endTime').textContent = t.toFixed(1);
+    document.getElementById('endDodge').textContent = dodged + ' 张';
+    document.getElementById('endHit').textContent = hits + ' 次';
+    const maxH = piles.reduce((m,p)=>Math.max(m,p.h),0);
+    document.getElementById('endPile').textContent = (maxH/40).toFixed(1) + ' 米';
+
+    const v = document.getElementById('endVerdict');
+    if(!win) v.innerHTML = '你被钱砸死了。<em>第 '+hits+' 次。</em>';
+    else if(hits === 0) v.innerHTML = '一张没被砸到，<em>可钱堆到了你腰。</em>';
+    else if(dodged > hits*4) v.innerHTML = '你躲得很好，<em>钱还是堆满了门口。</em>';
+    else v.innerHTML = '你既没躲开钱，<em>也没躲开生活。</em>';
+
+    endScreen.classList.remove('hide');
+    tone(win?520:110, .5, win?'triangle':'sawtooth', .09);
+  }
+
+  /* ---------- 输入 ---------- */
+  function pointerToX(e){
+    const rect = cvs.getBoundingClientRect();
+    return (e.clientX - rect.left);
+  }
+  cvs.addEventListener('pointerdown', e=>{
+    if(!running) return;
+    ensureAudio();
+    dragging = true;
+    targetX = Math.max(20, Math.min(W-20, pointerToX(e)));
+  }, {passive:true});
+  cvs.addEventListener('pointermove', e=>{
+    if(!running || !dragging) return;
+    targetX = Math.max(20, Math.min(W-20, pointerToX(e)));
+  }, {passive:true});
+  window.addEventListener('pointerup', ()=>{ dragging=false; });
+  window.addEventListener('keydown', e=>{
+    if(!running) return;
+    if(e.key==='ArrowLeft') targetX = Math.max(20, guy.x - 60);
+    if(e.key==='ArrowRight') targetX = Math.min(W-20, guy.x + 60);
+  });
+  document.addEventListener('touchmove', e=>{ if(running) e.preventDefault(); }, {passive:false});
+
+  soundBtn.addEventListener('click', ()=>{
+    muted = !muted;
+    soundBtn.textContent = muted ? '🔇' : '🔊';
+    if(muted) { try{ speechSynthesis.cancel(); }catch(e){} }
+  });
+
+  document.getElementById('startBtn').addEventListener('click', start);
+  document.getElementById('againBtn').addEventListener('click', start);
+
+  window.addEventListener('resize', ()=>{
+    resize();
+    if(!running && piles.length){ try{ draw(); }catch(e){} }
+  });
+
+  resize();
+  guy.y = GROUND - guy.h;
+  guy.x = W/2; targetX = W/2;
+  updateHud();
+  draw();
+
+  /* ---------- 调试 ---------- */
+  const Q = new URLSearchParams(location.search);
+  if(Q.get('end')){ survived=27.4; dodged=23; hits=3; hp=0;
+    for(let i=0;i<6;i++) addPile(40+i*60, 60+i*8); end(false); }
+  if(Q.get('demo')){
+    reset(); timeLeft = 12.6; dodged = 9; survived = 17.4;
+    startScreen.style.transition='none'; startScreen.classList.add('hide');
+    for(let i=0;i<9;i++){ spawn(); const b=bills[bills.length-1]; b.y = 80+Math.random()*(GROUND-220); }
+    [40,110,180,350,420].forEach((x,i)=> addPile(x, 20+i*14));
+    updateHud(); draw();
+  }
+})();
+</script>
+</body>
+</html>

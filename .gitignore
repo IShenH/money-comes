@@ -1,0 +1,12 @@
+# 临时文件
+_c.js
+_check.js
+_*.js
+.audio-tmp/
+
+# 系统
+.DS_Store
+Thumbs.db
+*.log
+node_modules/
+__pycache__/
