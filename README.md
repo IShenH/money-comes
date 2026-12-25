@@ -1,86 +1,82 @@
-# 钱来了 · Money Comes
+English | [简体中文](README.zh-CN.md)
 
-一个竖屏网页小游戏。天上掉钱，你是个西装革履的中年人，在钱雨里躲、跳、挥刀，踩着钱堆一路往上爬，直到城市在你脚下。
+# Money Comes (钱来了)
 
-单文件 HTML，双击就能玩，不需要服务器，可以直接上传 B 站 Toy。
+A vertical-screen HTML5 mini-game built as a single self-contained file. Coins and bills rain from the sky; play as a suited office worker dodging, jumping, slashing, and stepping on falling stacks of money to climb above the city skyline.
 
-## 当前版本
+Zero server required—open the HTML file directly in a browser or upload it straight to Bilibili Toy.
 
-| 文件 | 说明 |
+## Current Versions
+
+| File | Description |
 |---|---|
-| `game-v3.0-slow.html` | 源码版，不含语音（浏览器 TTS 兜底） |
-| `game-v3.0-voice-a.html` | 发布版：云希 + 云健配音，可直接上传 |
-| `game-v3.0-voice-b.html` | 发布版：云健 + 云扬配音 |
+| `game-v3.0-slow.html` | Source build without embedded voice clips (falls back to browser TTS) |
+| `game-v3.0-voice-a.html` | Release build with embedded voice pack A (ready to upload) |
+| `game-v3.0-voice-b.html` | Release build with embedded voice pack B |
 
-三个文件都是完整的单文件游戏，语音以 base64 内联，不依赖任何外部资源。
+All three files are standalone single-file builds with audio inlined as base64 and no external dependencies.
 
-## 玩法
+## Controls
 
-| 操作 | 键位 | 手机 |
+| Action | Keyboard | Mobile |
 |---|---|---|
-| 移动 | A / D | 左下方向键 |
-| 跳 | W / 空格（**长按跳更高**） | 「跳」 |
-| 加速下落 | S | — |
-| 横劈 | J | 「砍」 |
-| 上挑 | K | 「挑」 |
-| 无敌（测试） | I | — |
+| Move | `A` / `D` | Left / Right buttons |
+| Jump | `W` / `Space` (hold for higher jump) | Jump button |
+| Fast fall | `S` | — |
+| Horizontal slash | `J` | Slash button |
+| Uppercut | `K` | Uppercut button |
+| God mode (test) | `I` | — |
 
-- **纸币**：一刀两半，横劈上挑都行
-- **金币 / 银币**：砍不动，但上挑能把它挑飞，飞行中会撞碎别的钱、带飞更多硬币
-- **金元宝**：撬不动，只能躲
-- **踩钱**：从上方压到一沓钱上不算被砸，人直接站上去，那沓钱刹车
-  - 纸币软，只撑 0.55 秒；金币银币硬，撑 0.95 秒；元宝踩不住
-  - 刹车期间钱在钱堆上方悬停，底部有一条倒计时；撑完就挣脱继续落，人被带着下沉
-  - **被踩过的钱变哑弹**，挣脱后落到身上也不再扣血
-- 被砸三次结束；钱落地会堆成柱子，柱子就是楼梯，镜头跟着你往上抬
+## Core Mechanics
 
-背景随高度分四段：室内墙 → 本楼外墙 → 城市楼群 → 夜空。
+- **Bills:** Slice in half with either slash or uppercut.
+- **Gold / Silver Coins:** Cannot be sliced, but an uppercut launches them upward to shatter other bills and chain into more coins.
+- **Gold Ingots:** Unbreakable—dodge them.
+- **Stepping on Money:** Landing on top of a falling stack lets you stand on it and briefly brake its fall (bills hold `0.55s`, coins hold `0.95s`, ingots cannot be stepped on). Once stepped on, that stack becomes harmless even after it resumes falling.
+- Three hits end the run. Landed money piles up as columns you can climb as the camera tracks upward across four background zones: interior wall → building exterior → city skyline → night sky.
 
-## 目录
+## Directory Structure
 
-```
-game-v2.6-*.html   当前版本
-GDD.md             项目说明（给美术/合作者看的那种）
-tools/             音频内联脚本
-vo/                配音素材（原始 mp3）
-archive/           历史版本 v0.1 ~ v2.5，按版本号命名
+```text
+game-v3.0-*.html   Current standalone builds
+GDD.md             Game design document
+tools/             Audio inlining script
+vo/                Raw voiceover mp3 assets
+archive/           Historical builds (v0.1 – v2.5)
 ```
 
-## 音频工具
+## Audio Embedding Tool
 
-把配音内联进单文件：
+Inline voiceover files into a standalone HTML build:
 
 ```bash
 node tools/embed-audio.mjs --hit vo/hit-yunxi.mp3 --dodge vo/dodge-yunjian.mp3 --pitch -2 --tv
 ```
 
-- `--pitch -2`：降 2 个半音（不变速）
-- `--tv`：加一层老电视音色（高通 200Hz + 低通 3.6kHz + 压缩 + 限幅）
-- 输出 `game-v2.6-voice-a.html` 之类的成品
+- `--pitch -2`: Lower pitch by 2 semitones without changing speed
+- `--tv`: Apply retro TV filter (high-pass 200Hz + low-pass 3.6kHz + compression + limiter)
 
-## 调试参数
+## Debug URL Parameters
 
-URL 后面加参数可以直接跳到某个状态：
-
-| 参数 | 作用 |
+| Parameter | Effect |
 |---|---|
-| `?sim=1800` | 同步模拟 30 秒，输出密度/高度统计 |
-| `?god=1` | 无敌 |
-| `?h=8` | 直接站到指定高度 |
-| `?combotest=1` | 连斩与顿帧自检 |
-| `?comboview=1&c=13` | 渲染指定连斩数的画面 |
-| `?pitchtest=1` | 挑飞连锁自检 |
-| `?steptest=1` | 踩钱自检（是否踩住、刹车时长、有没有掉血） |
-| `?stepview=1` | 渲染踩住瞬间的画面 |
-| `?boxview=1` | 单独看空中纸币盒子的样子 |
-| `?jumptest=1` | 测不同按住时长的跳跃高度与水平距离 |
+| `?sim=1800` | Simulate 30 seconds synchronously and print density/height stats |
+| `?god=1` | Enable god mode |
+| `?h=8` | Start at a specific height |
+| `?combotest=1` | Verify combo and hit-stop behavior |
+| `?comboview=1&c=13` | Render a frame at a specific combo count |
+| `?pitchtest=1` | Verify uppercut launch chaining |
+| `?steptest=1` | Verify stepping, brake duration, and damage logic |
+| `?stepview=1` | Render the exact frame of stepping on money |
+| `?boxview=1` | Preview the pseudo-3D falling bill box |
+| `?jumptest=1` | Measure jump height and horizontal distance across hold durations |
 
-## 待办
+## Roadmap
 
-- [x] 踩钱：从上方接触落钱不算被砸，站上去并刹车一段时间（v2.8）
-- [x] 纸币改成伪 3D 三面盒子（v2.8）
-- [x] 可变跳跃：长按跳得高、短按轻跳；空中长按方向才飞得远（v2.9）
-- [x] 出钞与落速减半：同屏从 4.6 张降到 2.1 张，一次跳最远 144px（v3.0）
-- [ ] 踩钱的第二步：连踩跳（从一沓跳到更高的一沓），现在只能单次踩
-- [ ] 切碎的纸币碎片落地后进钱堆（让攻击变成爬升手段）
-- [ ] 钱堆层的起伏：现在还是偏"砖"，需要更强的错位与高度差
+- [x] Step-on-money braking mechanic (v2.8)
+- [x] Pseudo-3D three-face bill boxes (v2.8)
+- [x] Variable jump height and air control (v2.9)
+- [x] Halved spawn rate and fall speed for tighter readability (v3.0)
+- [ ] Chained step-jumps between midair money stacks
+- [ ] Sliced bill fragments contributing to climbable piles
+- [ ] More uneven, organic pile silhouettes
